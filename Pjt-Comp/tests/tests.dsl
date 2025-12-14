@@ -12,12 +12,14 @@ test formulario:
     open "https://demoqa.com/automation-practice-form"
     type "#firstName" "Carlos"
     type "#lastName" "Lira"
+    type "#userEmail" "carlos@teste.com"
+    type "#userNumber" "81999999999"
     click "label[for='gender-radio-1']"
     scroll "down"
     submit "#submit"
-    wait ".modal-content" 5000
+    wait_visible "#example-modal-sizes-title-lg" 10000
     expect "Thanks"
-    pause 10
+    pause 5
 
 
 test upload_arquivo:

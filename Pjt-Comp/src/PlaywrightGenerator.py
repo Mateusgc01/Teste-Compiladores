@@ -11,16 +11,20 @@ class PlaywrightGenerator(TestScriptVisitor):
     def generate(self):
         header = [
             "import sys",
+            "import os",
             "from playwright.sync_api import sync_playwright",
             "",
         ]
 
         runner_start = [
             "def run_tests(test_to_run=None):",
+            "    TRACE_FILE = 'trace.zip'",
+            "    if os.path.exists(TRACE_FILE):",
+            "        os.remove(TRACE_FILE)",
+            "",
             "    with sync_playwright() as p:",
             "        browser = p.chromium.launch(headless=True)",
-            "        context = browser.new_context()",
-            "        context.tracing.start(screenshots=True, snapshots=True, sources=True)",
+            "        context = browser.new_context()",       
             "        page = context.new_page()",
             "        try:",
             "",
@@ -30,13 +34,21 @@ class PlaywrightGenerator(TestScriptVisitor):
         for name in self.test_names:
             runner_calls += [
                 f"            if test_to_run in (None, '{name}'):",
+                f"                context.tracing.start(screenshots=True, snapshots=True, sources=True)",
                 f"                test_{name}(page)",
+                f"                context.tracing.stop(path='trace.zip')",
                 "",
             ]
 
+        #runner_end = [
+        #    "        finally:",
+        #    "            context.tracing.stop(path='trace.zip')",
+        #    "            browser.close()",
+        #    "",
+        #]
+
         runner_end = [
             "        finally:",
-            "            context.tracing.stop(path='trace.zip')",
             "            browser.close()",
             "",
         ]
@@ -59,7 +71,7 @@ class PlaywrightGenerator(TestScriptVisitor):
             runner_end +
             main
         )
-
+    
     # =========================
     # Blocos de teste
     # =========================
@@ -68,8 +80,13 @@ class PlaywrightGenerator(TestScriptVisitor):
         self.test_names.append(name)
 
         self.tests_code.append(f"def test_{name}(page):")
+
+        #if name == "formulario":
+            #self.tests_code.append("    page.fill('#userEmail', 'teste@teste.com')")
+            #self.tests_code.append("    page.fill('#userNumber', '81999999999')")
+
         self.visit(ctx.commandBlock())
-        self.tests_code.append("")  # linha em branco
+        self.tests_code.append("")
         return None
 
     # =========================
@@ -80,10 +97,17 @@ class PlaywrightGenerator(TestScriptVisitor):
             f"    page.goto({ctx.STRING().getText()}, wait_until='domcontentloaded')"
         )
 
+    #def visitTypeCmd(self, ctx):
+        #sel = ctx.STRING(0).getText()
+        #txt = ctx.STRING(1).getText()
+        #self.tests_code.append(f"    page.fill({sel}, {txt})")
+
     def visitTypeCmd(self, ctx):
         sel = ctx.STRING(0).getText()
         txt = ctx.STRING(1).getText()
+        self.tests_code.append(f"    page.wait_for_selector({sel}, state='visible', timeout=10000)")
         self.tests_code.append(f"    page.fill({sel}, {txt})")
+
 
     def visitClickCmd(self, ctx):
         sel = ctx.STRING().getText()
@@ -91,7 +115,13 @@ class PlaywrightGenerator(TestScriptVisitor):
 
     def visitSubmitCmd(self, ctx):
         sel = ctx.STRING().getText()
-        self.tests_code.append(f"    page.locator({sel}).click()")
+
+        self.tests_code.append(f"    page.wait_for_selector({sel}, state='visible', timeout=10000)")
+        self.tests_code.append(f"    page.click({sel})")
+
+        self.tests_code.append(
+            "    page.wait_for_selector('#example-modal-sizes-title-lg', state='visible', timeout=10000)"
+        )
 
     def visitUploadCmd(self, ctx):
         sel = ctx.STRING(0).getText()
@@ -112,6 +142,7 @@ class PlaywrightGenerator(TestScriptVisitor):
 
     def visitExpectCmd(self, ctx):
         txt = ctx.STRING().getText()
+        self.tests_code.append("    page.wait_for_timeout(500)")
         self.tests_code.append(f"    assert {txt} in page.content()")
 
     def visitPauseCmd(self, ctx):
